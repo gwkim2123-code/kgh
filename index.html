@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PCR 변수 조작 시뮬레이터</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#ffffff; --ink:#1e293b; --muted:#64748b;
+    --line:#e2e8f0; --primary:#2563eb; --primary-d:#1d4ed8;
+    --red:#dc2626; --blue:#2563eb; --black:#111827;
+    --amber:#f59e0b; --green:#16a34a; --radius:16px;
+    --shadow:0 10px 30px rgba(15,23,42,.08);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    font-family:'Pretendard',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    background:linear-gradient(135deg,#eef2ff 0%,#f8fafc 45%,#ecfeff 100%);
+    color:var(--ink); min-height:100vh; padding:20px;
+  }
+  header{max-width:1400px; margin:0 auto 18px;}
+  header h1{font-size:26px; font-weight:800; letter-spacing:-.5px; display:flex; align-items:center; gap:10px;}
+  header h1 .dot{width:14px;height:14px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px rgba(220,38,38,.15);}
+  header p{color:var(--muted); font-size:14px; margin-top:4px;}
+
+  .layout{
+    max-width:1400px; margin:0 auto;
+    display:grid; grid-template-columns:340px 1fr; gap:18px; align-items:start;
+  }
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow);}
+  .card h2{font-size:15px; font-weight:700; padding:14px 18px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:8px;}
+  .card .body{padding:18px;}
+
+  /* ===== Control panel ===== */
+  .panel .row{margin-bottom:22px;}
+  .panel label.title{display:flex; justify-content:space-between; align-items:baseline; font-weight:700; font-size:14px; margin-bottom:10px;}
+  .panel label.title span.val{font-size:20px; font-weight:800; color:var(--primary);}
+  input[type=range]{
+    width:100%; height:8px; border-radius:6px; -webkit-appearance:none; appearance:none;
+    background:linear-gradient(90deg,#3b82f6 0%,#f59e0b 55%,#ef4444 100%); outline:none; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:22px;height:22px;border-radius:50%;
+    background:#fff; border:3px solid var(--primary); box-shadow:0 2px 6px rgba(0,0,0,.25); cursor:pointer;}
+  input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid var(--primary);cursor:pointer;}
+  .ticks{display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:6px;}
+
+  .stage-badge{
+    display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px;
+    font-size:12px; font-weight:700; margin-top:12px;
+  }
+  .stage-denature{background:#fee2e2; color:#b91c1c;}
+  .stage-anneal{background:#dcfce7; color:#15803d;}
+  .stage-extend{background:#fef3c7; color:#b45309;}
+  .stage-idle{background:#e2e8f0; color:#475569;}
+
+  .warn{
+    display:none; margin-top:12px; padding:10px 12px; border-radius:10px;
+    background:#fff7ed; border:1px solid #fed7aa; color:#c2410c; font-size:12.5px; font-weight:600; line-height:1.5;
+  }
+  .warn.show{display:block; animation:shake .4s;}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
+  .btn-row{display:flex; gap:8px; flex-wrap:wrap;}
+  button.btn{
+    flex:1; min-width:70px; border:none; border-radius:10px; padding:11px 10px; font-size:13px; font-weight:700;
+    cursor:pointer; transition:.15s; background:#f1f5f9; color:var(--ink);
+  }
+  button.btn:hover{transform:translateY(-1px);}
+  button.btn.primary{background:var(--primary); color:#fff;}
+  button.btn.primary:hover{background:var(--primary-d);}
+  button.btn.warm{background:var(--red); color:#fff;}
+  button.btn.ghost{background:#fff; border:1px solid var(--line);}
+
+  .quick-temp{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px;}
+  .quick-temp button{padding:9px 4px; font-size:12px; border-radius:9px; border:1px solid var(--line); background:#fff; cursor:pointer; font-weight:700; line-height:1.3; transition:.15s;}
+  .quick-temp button:hover{border-color:var(--primary); color:var(--primary);}
+
+  .legend{display:flex; flex-direction:column; gap:8px; margin-top:6px;}
+  .legend .item{display:flex; align-items:center; gap:9px; font-size:13px; font-weight:600;}
+  .legend .swatch{width:26px; height:6px; border-radius:4px;}
+
+  /* ===== Right column ===== */
+  .right{display:flex; flex-direction:column; gap:18px;}
+  .viz-wrap{position:relative;}
+  #dnaCanvas{width:100%; height:360px; display:block; border-radius:0 0 var(--radius) var(--radius); background:#f8fafc;}
+  .cycle-tag{
+    position:absolute; top:10px; right:14px; background:rgba(30,41,59,.9); color:#fff;
+    padding:6px 12px; border-radius:999px; font-size:12px; font-weight:700;
+  }
+  #graphCanvas{width:100%; height:300px; display:block;}
+
+  .stat-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; padding:0 18px 18px;}
+  .stat{border:1px solid var(--line); border-radius:12px; padding:12px 14px;}
+  .stat .k{font-size:11.5px; color:var(--muted); font-weight:600;}
+  .stat .v{font-size:22px; font-weight:800; margin-top:2px;}
+  .stat.black .v{color:var(--black);}
+  .stat.blue .v{color:var(--blue);}
+  .stat.red .v{color:var(--red);}
+
+  /* ===== Popup ===== */
+  .toast{
+    position:fixed; left:50%; bottom:30px; transform:translateX(-50%) translateY(120px);
+    background:var(--red); color:#fff; padding:16px 22px; border-radius:14px; font-weight:700; font-size:14.5px;
+    box-shadow:0 16px 40px rgba(220,38,38,.35); opacity:0; transition:.45s cubic-bezier(.16,1,.3,1); z-index:50;
+    display:flex; align-items:center; gap:12px; max-width:90vw;
+  }
+  .toast.show{transform:translateX(-50%) translateY(0); opacity:1;}
+  .toast .big{font-size:26px;}
+
+  .hint{font-size:12px; color:var(--muted); line-height:1.6; margin-top:8px;}
+  @media(max-width:900px){
+    .layout{grid-template-columns:1fr;}
+    .stat-grid{grid-template-columns:1fr 1fr 1fr;}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="dot"></span>PCR 변수 조작 시뮬레이터</h1>
+  <p>온도와 사이클(Cycle)을 조작하며 중합효소 연쇄 반응의 3단계와 DNA 지수 증폭(2ⁿ)을 관찰해 보세요.</p>
+</header>
+
+<div class="layout">
+  <!-- ===== LEFT: Controls ===== -->
+  <aside class="card panel">
+    <h2>⚙️ 컨트롤 패널</h2>
+    <div class="body">
+
+      <!-- Temperature -->
+      <div class="row">
+        <label class="title">온도 (Temperature) <span class="val" id="tempVal">72°C</span></label>
+        <input type="range" id="tempSlider" min="30" max="100" value="72" step="1">
+        <div class="ticks"><span>30</span><span>50</span><span>72</span><span>90</span><span>100</span></div>
+        <div id="stageBadge" class="stage-badge stage-extend">신장 단계 (Extension)</div>
+        <div id="tempWarn" class="warn">⚠️ 40°C 이하: 온도가 너무 낮아 프라이머가 <b>비특이적(엉뚱한) 위치</b>에 결합합니다! 목표 산물의 순도가 떨어져요.</div>
+        <div class="quick-temp">
+          <button data-t="95">95°C<br>변성</button>
+          <button data-t="58">58°C<br>결합</button>
+          <button data-t="72">72°C<br>신장</button>
+        </div>
+      </div>
+
+      <!-- Cycle -->
+      <div class="row">
+        <label class="title">사이클 (Cycle) <span class="val" id="cycleVal">1</span></label>
+        <input type="range" id="cycleSlider" min="1" max="30" value="1" step="1">
+        <div class="ticks"><span>1</span><span>3</span><span>10</span><span>20</span><span>30</span></div>
+        <div class="btn-row" style="margin-top:12px;">
+          <button class="btn ghost" id="cycleDown">− 사이클</button>
+          <button class="btn primary" id="cycleUp">+ 사이클</button>
+        </div>
+      </div>
+
+      <!-- Run controls -->
+      <div class="row">
+        <div class="btn-row">
+          <button class="btn primary" id="runBtn">▶ 자동 실행</button>
+          <button class="btn ghost" id="pauseBtn">⏸ 일시정지</button>
+        </div>
+        <div class="btn-row" style="margin-top:8px;">
+          <button class="btn warm" id="resetBtn">↺ 초기화 (Cycle 1)</button>
+        </div>
+        <p class="hint">자동 실행 시 온도(변성→결합→신장)와 사이클이 순차적으로 진행됩니다.</p>
+      </div>
+
+      <!-- Legend -->
+      <div class="row" style="margin-bottom:0;">
+        <label class="title" style="margin-bottom:12px;">🧬 가닥 색상 범례</label>
+        <div class="legend">
+          <div class="item"><span class="swatch" style="background:#111827"></span> 원래 주형 DNA (검은색)</div>
+          <div class="item"><span class="swatch" style="background:#2563eb"></span> 긴 중간 생성물 (파란색)</div>
+          <div class="item"><span class="swatch" style="background:#dc2626"></span> 정확한 Target DNA (빨간색)</div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- ===== RIGHT ===== -->
+  <div class="right">
+    <!-- DNA visualization -->
+    <section class="card">
+      <h2>🔬 DNA 분자 시각화</h2>
+      <div class="viz-wrap">
+        <div class="cycle-tag" id="cycleTag">Cycle 1 · 신장</div>
+        <canvas id="dnaCanvas" width="900" height="360"></canvas>
+      </div>
+    </section>
+
+    <!-- Graph -->
+    <section class="card">
+      <h2>📈 사이클별 DNA 생성물 정량 (2ⁿ)</h2>
+      <canvas id="graphCanvas" width="900" height="300"></canvas>
+      <div class="stat-grid">
+        <div class="stat black"><div class="k">원본 가닥</div><div class="v" id="sBlack">2</div></div>
+        <div class="stat blue"><div class="k">긴 중간 생성물</div><div class="v" id="sBlue">0</div></div>
+        <div class="stat red"><div class="k">Target DNA</div><div class="v" id="sRed">0</div></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="toast" id="toast"><span class="big">🎯</span><span id="toastMsg"></span></div>
+
+<script>
+/* ================= State ================= */
+const S = {
+  temp: 72,
+  cycle: 1,
+  phase: 'extend',   // denature | anneal | extend | lowtemp | idle
+  running: false,
+  targetSeen: false,
+  t: 0               // animation clock
+};
+
+/* ================= Elements ================= */
+const $ = id => document.getElementById(id);
+const tempSlider=$('tempSlider'), cycleSlider=$('cycleSlider');
+const tempVal=$('tempVal'), cycleVal=$('cycleVal');
+const stageBadge=$('stageBadge'), tempWarn=$('tempWarn');
+const cycleTag=$('cycleTag');
+const dnaCv=$('dnaCanvas'), gCv=$('graphCanvas');
+const dctx=dnaCv.getContext('2d'), gctx=gCv.getContext('2d');
+
+/* ================= PCR quantity model =================
+   Classic PCR strand-count model (n = cycle):
+   - original template strands: always 2
+   - long / intermediate products (variable length): 2n
+   - exact target (double-stranded amplicon): 2^n - 2n
+   Target first appears at cycle 3.
+==========================================================*/
+function counts(n){
+  const original = 2;
+  const longInter = 2*n;
+  const total = Math.pow(2, n);          // total strands = 2^n
+  let target = total - 2*n;              // exact target strands
+  if(target < 0) target = 0;
+  return {original, longInter, target, total};
+}
+
+/* ================= Temperature -> phase ================= */
+function classifyPhase(t){
+  if(t <= 40)  return 'lowtemp';
+  if(t >= 90)  return 'denature';
+  if(t >= 50 && t <= 65) return 'anneal';
+  if(t >= 70 && t <= 74) return 'extend';
+  return 'idle';
+}
+function phaseInfo(p){
+  switch(p){
+    case 'denature': return ['변성 단계 (Denaturation)','stage-denature'];
+    case 'anneal':   return ['결합 단계 (Annealing)','stage-anneal'];
+    case 'extend':   return ['신장 단계 (Extension)','stage-extend'];
+    case 'lowtemp':  return ['저온 · 비특이적 결합 위험','stage-idle'];
+    default:         return ['대기 / 전이 구간','stage-idle'];
+  }
+}
+function phaseKo(p){
+  return {denature:'변성',anneal:'결합',extend:'신장',lowtemp:'저온',idle:'대기'}[p];
+}
+
+/* ================= UI update ================= */
+function updateUI(){
+  tempVal.textContent = S.temp + '°C';
+  cycleVal.textContent = S.cycle;
+  S.phase = classifyPhase(S.temp);
+  const [txt,cls] = phaseInfo(S.phase);
+  stageBadge.textContent = txt;
+  stageBadge.className = 'stage-badge ' + cls;
+  tempWarn.classList.toggle('show', S.temp <= 40);
+  cycleTag.textContent = `Cycle ${S.cycle} · ${phaseKo(S.phase)}`;
+
+  const c = counts(S.cycle);
+  $('sBlack').textContent = c.original;
+  $('sBlue').textContent  = c.longInter;
+  $('sRed').textContent   = c.target;
+
+  // Target first-appearance popup at cycle 3
+  if(S.cycle >= 3 && !S.targetSeen){
+    S.targetSeen = true;
+    showToast('Cycle 3 도달! 이 시점에서 <b>정확한 Target DNA</b>가 최초로 등장합니다.');
+  }
+  if(S.cycle < 3) S.targetSeen = false;
+
+  drawGraph();
+}
+
+/* ================= Toast ================= */
+let toastTimer=null;
+function showToast(msg){
+  $('toastMsg').innerHTML = msg;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>$('toast').classList.remove('show'), 4200);
+}
+
+/* ================= DNA animation ================= */
+function drawDNA(){
+  const W=dnaCv.width, H=dnaCv.height;
+  dctx.clearRect(0,0,W,H);
+  const cx=W/2, cy=H/2;
+  const tt=S.t;
+
+  // helix params
+  const len = 560, x0 = cx-len/2;
+  const amp = 34;
+  const turns = 3.2;
+
+  dctx.lineWidth = 7;
+  dctx.lineCap='round';
+
+  if(S.phase==='denature'){
+    // strands separate vertically
+    const sep = 60;
+    drawStrand(x0,len,cy-sep,amp*0.5,turns,'#111827',0);
+    drawStrand(x0,len,cy+sep,amp*0.5,turns,'#111827',Math.PI);
+    label('🔥 변성: 수소결합이 끊어지고 이중나선 → 단일 가닥 분리', '#b91c1c');
+    // breaking bond sparks
+    for(let i=0;i<10;i++){
+      const px=x0+ len*(i+.5)/10;
+      dctx.strokeStyle='rgba(239,68,68,.35)';
+      dctx.lineWidth=2;
+      dctx.setLineDash([3,5]);
+      dctx.beginPath(); dctx.moveTo(px,cy-sep+10); dctx.lineTo(px,cy+sep-10); dctx.stroke();
+      dctx.setLineDash([]);
+    }
+  }
+  else if(S.phase==='anneal'){
+    // two single strands + short primers docking
+    drawStrand(x0,len,cy-40,amp*0.5,turns,'#111827',0);
+    drawStrand(x0,len,cy+40,amp*0.5,turns,'#111827',Math.PI);
+    const dock = Math.min(1,(tt%120)/60);
+    // primer blocks approaching (green)
+    dctx.fillStyle='#16a34a';
+    roundRect(x0+40 - (1-dock)*60, cy-40-8, 70, 16, 5); dctx.fill();
+    roundRect(x0+len-110 + (1-dock)*60, cy+40-8, 70, 16, 5); dctx.fill();
+    label('🧷 결합: 프라이머(초록)가 상보적 위치에 결합 (50~65°C)', '#15803d');
+  }
+  else if(S.phase==='extend'){
+    // polymerase synthesizing new strand, growing
+    const grow = (tt%140)/140; // 0..1
+    drawStrand(x0,len,cy-40,amp*0.5,turns,'#111827',0);
+    // new strand grows 5'->3'
+    dctx.strokeStyle='#dc2626'; dctx.lineWidth=7;
+    dctx.beginPath();
+    const g = len*grow;
+    for(let i=0;i<=g;i+=4){
+      const x=x0+i;
+      const y=cy+40 + Math.sin((i/len)*turns*Math.PI*2)*amp*0.5;
+      if(i===0)dctx.moveTo(x,y); else dctx.lineTo(x,y);
+    }
+    dctx.stroke();
+    // polymerase enzyme
+    const ex=x0+g, ey=cy+40 + Math.sin((g/len)*turns*Math.PI*2)*amp*0.5;
+    dctx.fillStyle='#f59e0b';
+    dctx.beginPath(); dctx.arc(ex,ey,16,0,Math.PI*2); dctx.fill();
+    dctx.fillStyle='#fff'; dctx.font='bold 11px sans-serif'; dctx.textAlign='center';
+    dctx.fillText('Pol', ex, ey+4);
+    // direction arrow
+    dctx.strokeStyle='#b45309'; dctx.lineWidth=2;
+    dctx.beginPath(); dctx.moveTo(ex+18,ey); dctx.lineTo(ex+40,ey); dctx.stroke();
+    dctx.beginPath(); dctx.moveTo(ex+40,ey); dctx.lineTo(ex+33,ey-5); dctx.lineTo(ex+33,ey+5); dctx.closePath(); dctx.fill();
+    label('🧪 신장: 중합효소가 5’→3’ 방향으로 새 가닥 합성 (72°C)', '#b45309');
+    dctx.textAlign='left';
+  }
+  else if(S.phase==='lowtemp'){
+    drawStrand(x0,len,cy-40,amp*0.5,turns,'#111827',0);
+    drawStrand(x0,len,cy+40,amp*0.5,turns,'#111827',Math.PI);
+    // mis-bound primers (random offset, red dashed)
+    dctx.fillStyle='#c2410c';
+    roundRect(x0+220, cy-40-8, 70, 16, 5); dctx.fill();
+    roundRect(x0+150, cy+40-8, 70, 16, 5); dctx.fill();
+    label('⚠️ 저온: 프라이머가 엉뚱한 자리에 결합 (비특이적 결합)', '#c2410c');
+  }
+  else{
+    // idle: full double helix
+    drawHelix(x0,len,cy,amp,turns);
+    label('이중나선 DNA (전이 구간) — 온도를 조절해 단계를 관찰하세요', '#475569');
+  }
+}
+
+function drawStrand(x0,len,yc,amp,turns,color,phase){
+  dctx.strokeStyle=color; dctx.lineWidth=7; dctx.beginPath();
+  for(let i=0;i<=len;i+=4){
+    const x=x0+i;
+    const y=yc + Math.sin((i/len)*turns*Math.PI*2 + phase)*amp;
+    if(i===0)dctx.moveTo(x,y); else dctx.lineTo(x,y);
+  }
+  dctx.stroke();
+}
+function drawHelix(x0,len,yc,amp,turns){
+  // base-pair rungs
+  dctx.strokeStyle='#94a3b8'; dctx.lineWidth=2;
+  for(let i=0;i<=len;i+=18){
+    const p=(i/len)*turns*Math.PI*2;
+    const y1=yc+Math.sin(p)*amp, y2=yc+Math.sin(p+Math.PI)*amp;
+    dctx.beginPath(); dctx.moveTo(x0+i,y1); dctx.lineTo(x0+i,y2); dctx.stroke();
+  }
+  drawStrand(x0,len,yc,amp,turns,'#111827',0);
+  drawStrand(x0,len,yc,amp,turns,'#2563eb',Math.PI);
+}
+function roundRect(x,y,w,h,r){
+  dctx.beginPath();
+  dctx.moveTo(x+r,y); dctx.arcTo(x+w,y,x+w,y+h,r);
+  dctx.arcTo(x+w,y+h,x,y+h,r); dctx.arcTo(x,y+h,x,y,r);
+  dctx.arcTo(x,y,x+w,y,r); dctx.closePath();
+}
+function label(text,color){
+  dctx.fillStyle=color; dctx.font='bold 15px sans-serif'; dctx.textAlign='center';
+  dctx.fillText(text, dnaCv.width/2, dnaCv.height-24);
+  dctx.textAlign='left';
+}
+
+/* ================= Graph ================= */
+function drawGraph(){
+  const W=gCv.width, H=gCv.height;
+  gctx.clearRect(0,0,W,H);
+  const padL=58, padR=20, padT=24, padB=40;
+  const plotW=W-padL-padR, plotH=H-padT-padB;
+
+  const n=S.cycle;
+  const totalMax = Math.pow(2, n);
+  const yMax = Math.max(8, totalMax);
+
+  // grid + y labels (log-ish via linear but scaled)
+  gctx.strokeStyle='#eef2f7'; gctx.lineWidth=1;
+  gctx.fillStyle='#94a3b8'; gctx.font='11px sans-serif'; gctx.textAlign='right';
+  for(let i=0;i<=5;i++){
+    const y=padT+plotH*i/5;
+    gctx.beginPath(); gctx.moveTo(padL,y); gctx.lineTo(W-padR,y); gctx.stroke();
+    const v=Math.round(yMax*(5-i)/5);
+    gctx.fillText(v.toLocaleString(), padL-8, y+4);
+  }
+  // axes
+  gctx.strokeStyle='#cbd5e1'; gctx.lineWidth=1.5;
+  gctx.beginPath(); gctx.moveTo(padL,padT); gctx.lineTo(padL,padT+plotH); gctx.lineTo(W-padR,padT+plotH); gctx.stroke();
+
+  const xAt = c => padL + plotW*(c-1)/(Math.max(1,n-1)||1);
+  const yAt = v => padT + plotH*(1 - v/yMax);
+
+  function plotLine(getV,color,fill){
+    gctx.beginPath();
+    for(let c=1;c<=n;c++){
+      const x=xAt(c), y=yAt(getV(c));
+      if(c===1)gctx.moveTo(x,y); else gctx.lineTo(x,y);
+    }
+    if(fill){
+      gctx.lineTo(xAt(n),padT+plotH); gctx.lineTo(xAt(1),padT+plotH); gctx.closePath();
+      gctx.fillStyle=fill; gctx.fill();
+    } else {
+      gctx.strokeStyle=color; gctx.lineWidth=3; gctx.stroke();
+    }
+  }
+  // total (2^n) - light area
+  plotLine(c=>counts(c).total, null, 'rgba(37,99,235,.08)');
+  // total line
+  plotLine(c=>counts(c).total, '#1e293b');
+  // target
+  plotLine(c=>counts(c).target, '#dc2626');
+  // long intermediate
+  plotLine(c=>counts(c).longInter, '#2563eb');
+
+  // dots on current cycle
+  const cur=counts(n);
+  markDot(xAt(n),yAt(cur.total),'#1e293b');
+  markDot(xAt(n),yAt(cur.target),'#dc2626');
+  markDot(xAt(n),yAt(cur.longInter),'#2563eb');
+
+  // cycle-3 marker
+  if(n>=3){
+    const x3=xAt(3);
+    gctx.strokeStyle='rgba(220,38,38,.5)'; gctx.setLineDash([4,4]); gctx.lineWidth=1.5;
+    gctx.beginPath(); gctx.moveTo(x3,padT); gctx.lineTo(x3,padT+plotH); gctx.stroke();
+    gctx.setLineDash([]);
+    gctx.fillStyle='#dc2626'; gctx.font='bold 10px sans-serif'; gctx.textAlign='center';
+    gctx.fillText('Target 최초 등장', x3, padT-8);
+  }
+
+  // x labels
+  gctx.fillStyle='#94a3b8'; gctx.font='11px sans-serif'; gctx.textAlign='center';
+  const step = n<=10?1:(n<=20?2:3);
+  for(let c=1;c<=n;c+=step){ gctx.fillText(c, xAt(c), padT+plotH+18); }
+  gctx.fillText('Cycle', W/2, H-6);
+
+  // legend (mini)
+  gctx.textAlign='left'; gctx.font='bold 11px sans-serif';
+  const lg=[['전체 DNA (2ⁿ)','#1e293b'],['Target','#dc2626'],['긴 중간생성물','#2563eb']];
+  let lx=padL+6;
+  lg.forEach(([t,c])=>{
+    gctx.fillStyle=c; gctx.fillRect(lx,padT+2,14,4); lx+=18;
+    gctx.fillStyle='#475569'; gctx.fillText(t,lx,padT+7); lx+=gctx.measureText(t).width+18;
+  });
+}
+function markDot(x,y,c){ gctx.fillStyle=c; gctx.beginPath(); gctx.arc(x,y,4,0,Math.PI*2); gctx.fill(); }
+
+/* ================= Animation loop ================= */
+function loop(){ S.t++; drawDNA(); requestAnimationFrame(loop); }
+
+/* ================= Auto-run sequence ================= */
+let autoTimer=null;
+const autoSteps=[
+  {temp:95,ms:1500}, {temp:58,ms:1500}, {temp:72,ms:1800}
+];
+let stepIdx=0;
+function autoTick(){
+  if(!S.running) return;
+  const st=autoSteps[stepIdx%autoSteps.length];
+  setTemp(st.temp);
+  // after finishing a full extend, advance cycle
+  if(stepIdx%autoSteps.length===2){
+    setTimeout(()=>{ if(S.running && S.cycle<30){ setCycle(S.cycle+1);} }, st.ms*0.6);
+  }
+  stepIdx++;
+  autoTimer=setTimeout(autoTick, st.ms);
+}
+
+/* ================= Setters ================= */
+function setTemp(t){ S.temp=Math.round(t); tempSlider.value=S.temp; updateUI(); }
+function setCycle(c){ S.cycle=Math.max(1,Math.min(30,c)); cycleSlider.value=S.cycle; updateUI(); }
+
+/* ================= Events ================= */
+tempSlider.oninput = e=>setTemp(+e.target.value);
+cycleSlider.oninput = e=>setCycle(+e.target.value);
+$('cycleUp').onclick = ()=>setCycle(S.cycle+1);
+$('cycleDown').onclick = ()=>setCycle(S.cycle-1);
+document.querySelectorAll('.quick-temp button').forEach(b=>{
+  b.onclick=()=>setTemp(+b.dataset.t);
+});
+$('runBtn').onclick = ()=>{ if(S.running)return; S.running=true; stepIdx=0; autoTick(); };
+$('pauseBtn').onclick = ()=>{ S.running=false; clearTimeout(autoTimer); };
+$('resetBtn').onclick = ()=>{
+  S.running=false; clearTimeout(autoTimer); S.targetSeen=false;
+  setCycle(1); setTemp(72);
+};
+
+/* ================= Init ================= */
+updateUI(); loop();
+</script>
+</body>
+</html>
